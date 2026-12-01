@@ -6,6 +6,13 @@
 > Note: Isaac Teleop is introduced in the version `3.0.0`.
 > We fix the branch to the beta release for now.
 
+> **Hard constraint for the cabinet task (`rpl_cabinet`):** its visuomotor cfg needs
+> `set_isaac_rtx_global_settings` (added after beta2), `mdp.image` (removed in
+> `v3.0.0`), and tensor `env_ids` in reset events (changed to slices in #8030).
+> No tag provides all three. Use `release/3.0.0` at commit `8b67eb208`
+> (Isaac Sim `6.1.0.0`, torch `2.12.0`); see
+> [Cabinet task version](#cabinet-task-version) below.
+
 ## Prerequisites
 
 - Ubuntu 22.04+ with recent NVIDIA driver
@@ -46,3 +53,26 @@ cd "${ISAACLAB_ROOT}"
 ```
 
 Expected result: Isaac Sim launches with a black viewport.
+
+## Cabinet task version
+
+Same steps, different commit and Isaac Sim version:
+
+```bash
+cd <isaaclab_root>
+git checkout 8b67eb208   # release/3.0.0, last commit before #8030
+uv venv --python 3.12 --seed .venv
+export VIRTUAL_ENV=$PWD/.venv
+uv pip install "cmake<4"   # on PATH => isaaclab.sh skips its `sudo apt-get` step; cmake 4 breaks egl-probe
+uv pip install "isaacsim[all,extscache]==6.1.0.0" --extra-index-url https://pypi.nvidia.com --index-strategy unsafe-best-match --prerelease=allow
+./isaaclab.sh --install    # installs the pinned torch 2.12.0
+uv pip install "imageio[pyav]"   # rollout videos in evaluation/scripts/eval_rollouts.py
+```
+
+On an NFS checkout, `uv` can fail with `failed to remove directory ...: Device or
+resource busy`. Delete the named directory and rerun. Keep `UV_CACHE_DIR` on local
+disk (or tmpfs) and set `UV_LINK_MODE=copy`.
+
+If headless camera rendering fails with `[omni.rtx] No device could be created`,
+check that `libEGL.so.1` exists (`sudo apt install libegl1`). NVIDIA's Vulkan
+driver needs it to initialize.

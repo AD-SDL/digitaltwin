@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where the robot wins or loses the cabinet door - SAFE analysis</title>
+<style>
+:root{
+  color-scheme: light;
+  --page:#f9f9f7; --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --ring:rgba(11,11,11,.10); --wash:#f1f0ec;
+  --s-success:#2a78d6; --s-stalled:#eb6834; --s-never:#1baf7a;
+  --emph:#0b0b0b; --deemph:#c3c2b7;
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme: dark;
+    --page:#0d0d0d; --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --axis:#383835; --ring:rgba(255,255,255,.10); --wash:#232322;
+    --s-success:#3987e5; --s-stalled:#d95926; --s-never:#199e70;
+    --emph:#f0efec; --deemph:#4a4a47;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --page:#0d0d0d; --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#898781;
+  --grid:#2c2c2a; --axis:#383835; --ring:rgba(255,255,255,.10); --wash:#232322;
+  --s-success:#3987e5; --s-stalled:#d95926; --s-never:#199e70;
+  --emph:#f0efec; --deemph:#4a4a47;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:880px;margin:0 auto;padding:40px 20px 80px}
+header .kicker{color:var(--ink2);font-size:13px;letter-spacing:.02em;margin:0 0 8px}
+h1{font-size:34px;line-height:1.2;margin:0 0 14px;font-weight:650}
+h2{font-size:22px;margin:0 0 6px;font-weight:650}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:0 0 12px}
+.lead{font-size:18px;color:var(--ink2);max-width:760px}
+.ink2{color:var(--ink2)}
+section{position:relative;background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:24px;margin:20px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:22px 0 4px}
+.tile{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px}
+.tile .label{font-size:13px;color:var(--ink2)}
+.tile .value{font-size:34px;font-weight:650;line-height:1.15;margin:4px 0}
+.tile .sub{font-size:13px;color:var(--muted)}
+.message{border-left:3px solid var(--emph);padding:4px 0 4px 14px;margin:18px 0 0;font-size:17px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 8px;padding:0;list-style:none}
+.steps li{background:var(--wash);border-radius:10px;padding:12px}
+.steps .num{font-size:12px;color:var(--muted)}
+.steps .name{font-weight:600;margin:2px 0}
+.steps .when{font-size:13px;color:var(--ink2)}
+@media (max-width:640px){.steps{grid-template-columns:1fr 1fr}h1{font-size:28px}}
+.ex-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:12px 0 4px}
+@media (max-width:640px){.ex-grid{grid-template-columns:1fr}}
+.ex{border:1px solid var(--ring);border-radius:10px;padding:10px 10px 4px}
+.ex .ex-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.ex .ex-sub{font-size:12px;color:var(--muted);margin:2px 0 4px}
+.ex .key-line{flex:none}
+.chart{position:relative;margin:8px 0 4px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{fill:var(--muted);font-size:12px}
+.chart .lbl{fill:var(--ink2);font-size:12px}
+.chart .title-in{fill:var(--ink2)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink2);margin:6px 0 2px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.key-line{width:16px;height:0;border-top:2px solid}
+.key-rect{width:12px;height:12px;border-radius:3px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--ring);border-radius:8px;
+  padding:8px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);opacity:0;transition:opacity .08s;min-width:150px;z-index:5}
+.tip .t-head{color:var(--ink2);font-size:12px;margin-bottom:4px}
+.tip .row{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.tip .row b{font-weight:650;min-width:44px;display:inline-block}
+.tip .row .k{width:14px;border-top:2px solid}
+details.data{margin-top:8px;font-size:14px}
+details.data summary{cursor:pointer;color:var(--ink2)}
+details.data{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:2px;height:28px;margin:14px 0 8px}
+.seg div{border-radius:4px;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;padding-left:8px;white-space:nowrap;overflow:visible;cursor:default}
+.seg div:focus{outline:2px solid var(--ink);outline-offset:1px}
+.callout{background:var(--wash);border-radius:10px;padding:14px 16px;margin:14px 0}
+.callout b{font-weight:650}
+ol.recs{padding-left:20px}ol.recs li{margin:0 0 10px}
+.toggle{position:fixed;top:12px;right:12px;background:var(--surface);color:var(--ink2);border:1px solid var(--ring);border-radius:8px;padding:6px 10px;font:13px system-ui;cursor:pointer}
+footer{color:var(--muted);font-size:13px;margin-top:30px}
+code{font-size:13px;background:var(--wash);padding:1px 5px;border-radius:4px}
+details.tech > summary{cursor:pointer;font-weight:600;font-size:17px}
+</style>
+</head>
+<body>
+<button class="toggle" id="themeToggle" type="button" aria-label="Switch light/dark theme">Theme</button>
+<main>
+<header>
+  <p class="kicker">OpenArm cabinet-door task &middot; pi05 robot controller &middot; SAFE failure analysis &middot; November 2026</p>
+  <h1>The cabinet door is won or lost in the first seconds of pulling</h1>
+  <p class="lead">We ran our robot's AI controller <b>280 times</b> in simulation and used <b>SAFE</b>, an AI "warning light"
+  that reads the controller's internal signals, to find the moment each attempt is decided.</p>
+  <p class="message"><b>Turning the handle is not the problem.</b> Attempts fail because the robot either never starts pulling the door,
+  or starts pulling too slowly and gets stuck partway.</p>
+  <div class="tiles">
+    <div class="tile"><div class="label">Simulated attempts</div><div class="value">280</div><div class="sub">same controller, different cabinet positions</div></div>
+    <div class="tile"><div class="label">Opened the door</div><div class="value">24%</div><div class="sub">68 of 280 attempts</div></div>
+    <div class="tile"><div class="label">When the attempt is decided</div><div class="value">15&ndash;30 s</div><div class="sub">the first seconds of pulling the door</div></div>
+  </div>
+</header>
+
+<section>
+  <h2>What we tested</h2>
+  <p>A two-armed robot (OpenArm) must open a cabinet door. Its AI controller (called <b>pi05</b>) looks through three cameras
+  and makes a new short plan every 2.5 seconds, so each attempt contains up to 40 decisions. Every attempt starts with the
+  cabinet in a slightly different position and has 100 seconds.</p>
+  <ol class="steps">
+    <li><div class="num">Step 1</div><div class="name">Reach the handle</div><div class="when">first ~10 s</div></li>
+    <li><div class="num">Step 2</div><div class="name">Turn the handle</div><div class="when">around 10 s</div></li>
+    <li><div class="num">Step 3</div><div class="name">Pull the door</div><div class="when">from about 18 s</div></li>
+    <li><div class="num">Step 4</div><div class="name">Hold it open</div><div class="when">success, typically by 44 s</div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>How the 280 attempts ended</h2>
+  <p class="ink2">Only about one in four attempts opened the door. Most failures got the door partway open and then got stuck.</p>
+  <div class="seg" id="segbar" role="img"></div>
+  <div class="legend" id="segLegend"></div>
+  <details class="data"><summary>Show the numbers</summary><table id="segTable"></table>
+    <p class="ink2">Success rate 24% (95% range 20&ndash;30%). An earlier 50-attempt test of the same controller measured 32%;
+    the difference is within normal run-to-run variation.</p></details>
+</section>
+
+<section>
+  <h2>Turning the handle is not the problem</h2>
+  <p>Every successful attempt and every attempt that got stuck turned the handle, at about the same time (around 10 s),
+  and both started moving the door at about the same time. The difference is <b>how the pull goes</b>.</p>
+  <div class="legend" id="doorLegend"></div>
+  <div class="chart" id="doorChart"></div>
+  <p class="ink2" style="font-size:13px">Each line is the typical (median) attempt. Successful attempts end as soon as the door is held open,
+  so toward the end of the blue line only the slower successes are still running; lines stop when fewer than 10 attempts remain.</p>
+  <div class="callout">In the first 10 seconds of pulling, successful attempts swing the door about
+  <b>47% faster</b> (4.4&deg; vs 3.0&deg; per second). Attempts that get stuck stop gaining at around
+  <b>36 s</b>, with the door only about 50&deg; open. Of the 91 attempts that never really pulled, 36 never turned the handle at all.</div>
+  <details class="data"><summary>Show the numbers</summary><table id="stepTable"></table><table id="doorTable"></table></details>
+</section>
+
+<section>
+  <h2>What the warning light saw</h2>
+  <p><b>SAFE</b> is a small add-on model. Each time the robot makes a new plan, SAFE reads the controller's internal signals
+  and gives a <b>warning level</b> from 0 (looks like a success) to 1 (looks like a failure). We trained it on some attempts and checked it
+  only on attempts it had never seen.</p>
+  <div class="legend" id="warnLegend"></div>
+  <div class="chart" id="warnChart"></div>
+  <p class="ink2">All attempts look alike for the first ~10 seconds. Then warnings climb fastest for attempts that will never pull,
+  more slowly for attempts that will get stuck, and stay low for successes while the door is being pulled. Late in an attempt
+  (after ~35 s) the warning rises for everyone, so it should not be trusted there.</p>
+  <details class="data"><summary>Show the numbers</summary><table id="warnTable"></table></details>
+</section>
+
+<section>
+  <h2>How early can we tell?</h2>
+  <p>The <b>tell-apart score</b> is the chance that SAFE gives a failing attempt a higher warning than a successful one:
+  50% is a coin flip, 100% is perfect.</p>
+  <div class="legend" id="tellLegend"></div>
+  <div class="chart" id="tellChart"></div>
+  <div class="callout"><b>Attempts that will never pull</b> are easy to spot: 76% by 20 s and 84% by 30 s.<br>
+  <b>Attempts that will get stuck</b> are harder: about 64&ndash;66%, better than a coin flip but no better than simply
+  watching how fast the door moves (63% at 25 s).</div>
+  <details class="data"><summary>Show the numbers</summary><table id="tellTable"></table></details>
+</section>
+
+<section>
+  <h2>Decision by decision: six example attempts</h2>
+  <p>The <b>critical index</b> shows how much each decision changed the warning level: a column <b>above</b> the line means that
+  decision made the attempt look more likely to fail, a column <b>below</b> means less likely. The shaded bands show which step
+  the robot was in. The tallest upward column in each attempt is drawn darker and labelled.</p>
+  <div class="ex-grid" id="exGrid"></div>
+  <p class="ink2" style="font-size:13px">Examples were picked automatically, not by hand: in each group, the two attempts of
+  typical length whose warning level was closest to the group's typical attempt. "Attempt 4-28" means GPU 4, attempt 28.
+  Charts stop at 60 s: after that the warning barely moves (only 7% of later decisions change it by more than 0.02).
+  Step labels: reach, turn (the handle), pull, stuck (door stopped gaining for 10 s), open.</p>
+  <div class="callout"><b>What the examples show.</b> In all six, the warning dips while the robot reaches for and turns the handle.
+  Once the pull starts, failed attempts add warning at almost every decision: across all 212 failed attempts, the first 10 seconds
+  of the pull add <b>+0.032 per decision</b> on average, versus <b>+0.003</b> for successful attempts (about 11&times; more).
+  Stuck attempts keep rising until the door stops, then go flat because the warning is already near its maximum. Never-pulled
+  attempts start rising at about 10&ndash;15 s, while the robot is still at the handle.<br><span class="ink2">Individual attempts vary:
+  the successful examples here also rise during their pull, mostly in the last ~10 seconds before the door is held open, which is the
+  late-attempt rise noted above.</span></div>
+  <details class="data"><summary>Show the numbers</summary><div id="exTables"></div></details>
+</section>
+
+<section>
+  <h2>Which step matters most?</h2>
+  <p>SAFE's signals during the <b>pull</b> separate successful from failed attempts more than twice as well as its signals while
+  reaching or turning the handle.</p>
+  <div class="chart" id="phaseChart"></div>
+  <details class="data"><summary>Show the numbers</summary><table id="phaseTable"></table></details>
+</section>
+
+<section>
+  <h2>Test 1: Re-plan when the warning light comes on</h2>
+  <p>Normally the robot makes a new plan every 2.5 seconds. In this test, when SAFE's warning goes up,
+  the robot makes a new plan every half second instead. We tried 140 cabinet positions with this change,
+  and the same 140 without it.</p>
+  <div class="chart" id="replanChart"></div>
+  <div class="callout"><b>It did not help.</b> With the change, 39 of 140 attempts opened the door (28%).
+  Without it, 34 of 140 did (24%). A gap this small can happen by luck.</div>
+  <p><b>Why not?</b> The robot asks the same controller the same question, so it gets about the same answer.
+  The warning also comes on too often: in 88 of 140 attempts, including many that would have worked.</p>
+  <p>To save a failing attempt, the robot has to <b>do something different</b>, such as grab the handle again or let a person
+  take over. Thinking again is not enough.</p>
+  <details class="data"><summary>Show the numbers</summary><table id="replanTable"></table><table id="replanPairTable"></table>
+    <p class="ink2">Attempts that never pulled went from 39 to 32. That could also be luck.
+    In the 8 attempts that ran exactly the same until the warning, none went from failing to working.
+    With 140 attempts per setup, only a gain of about 13 points or more would have stood out from luck.</p></details>
+</section>
+<section>
+  <h2>Test 2: Skip plans when nothing is going wrong</h2>
+  <p>Making a plan is the controller's most expensive job. The idea: if SAFE sees no new risk, keep the current plan
+  a little longer and skip the next one. This can only save something if planning more often helps.
+  So we compared three setups on the same 70 cabinet positions:</p>
+  <ul>
+    <li><b>Every 2.5 s</b>: today's setup.</li>
+    <li><b>Every 1.25 s</b>: twice as many plans.</li>
+    <li><b>Every 1.25 s, with skipping</b>: skip a plan when SAFE sees no new risk.</li>
+  </ul>
+  <h3>How often the door opened</h3>
+  <div class="chart" id="skipChart"></div>
+  <h3>How many plans the controller made</h3>
+  <div class="chart" id="skipCostChart"></div>
+  <div class="callout"><b>Skipping worked, but there was nothing to save.</b>
+  Skipping cut 33% of the plans (32 instead of 48 per minute)
+  and opened the door at least as often. But planning every 1.25 s was no better than today's every 2.5 s
+  (29% vs 27%). Today's setup already makes the fewest plans (24 per minute).
+  So the cheapest choice is to keep today's setup.</div>
+  <p><b>Where the computer time really goes.</b> Making plans is only about 32% of the controller's computer time.
+  The other 68% goes to preparing camera images 20 times a second, even when no new plan is needed.
+  Preparing images only when a new plan is made would save more than any skipping.</p>
+  <details class="data"><summary>Show the numbers</summary><table id="skipTable"></table>
+    <p class="ink2">The skipping setup opened the door most often (36%), but with 70 attempts per setup that gap can be luck.
+    SAFE skipped the extra plan 65% of the time.
+    Computer time was measured on shared GPUs, so treat it as a rough split.</p></details>
+</section>
+
+<section>
+  <h2>What we recommend</h2>
+  <ol class="recs">
+    <li><b>Improve the start of the pull.</b> Focus training on the hand-off from turning the handle to pulling, and on
+    the first ~30&deg; of the door swing, for example with more demonstrations of a firm, quick initial pull.</li>
+    <li><b>Look into the attempts that never pull</b> (one in three failures). 36 of them never turned the handle,
+    so the robot is missing the handle in some cabinet positions.</li>
+    <li><b>Use SAFE as an early alert for "never pulled" attempts.</b> It can run live during every attempt. Do not rely on it to
+    predict which pulls will stall, or late in an attempt. Re-planning when it warns did not help: the robot has to
+    do something different, not just plan again.</li>
+    <li><b>Cut wasted computer time.</b> Prepare camera images only when the controller makes a new plan.
+    That would save most of its computer time. Skipping plans with SAFE saves nothing today.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>How much to trust this</h2>
+  <ul>
+    <li>One controller version, tested only in simulation, on 280 attempts with 68 successes. Broad patterns are solid; fine detail is noisy.</li>
+    <li>SAFE's settings were chosen on the same attempts we report, so its scores are slightly optimistic.</li>
+    <li>A second SAFE variant that adds warnings up over time did not work here (it learned to warn on everything), so all
+    results above use the variant that gives a fresh warning at each step.</li>
+  </ul>
+</section>
+
+<section>
+<details class="tech">
+  <summary>Technical details</summary>
+  <table id="techTable"></table>
+  <h3>Definitions</h3>
+  <ul>
+    <li><b>Warning level</b>: SAFE-LSTM failure score after each chunk inference (one every 2.5 s), scored out-of-fold
+      (5-fold stratified, averaged over 3 seeds), so every attempt is scored by a model that never trained on it.</li>
+    <li><b>Tell-apart score</b>: AUROC (failure vs success) of the warning level at each time. Finished attempts keep their
+      last score; shown only while &ge;90% of successful attempts are still running (up to 30 s), so attempt length cannot leak the outcome.</li>
+    <li><b>Critical index</b>: change in the warning level from one decision to the next. The step chart uses each attempt's mean
+      critical index within the step, compared failure vs success (AUROC), shown as points above a coin flip.</li>
+    <li><b>Outcome groups</b>: success = door held past 80&deg; for 1 s; got stuck = failed with peak door angle 20&deg; or more
+      (includes 1 attempt that briefly passed 80&deg; without holding); never pulled = peak door angle below 20&deg;.</li>
+    <li><b>Steps</b> are derived from the cabinet at each decision: reaching (handle &lt; 15&deg;, door &lt; 5&deg;), turning the
+      handle (handle &ge; 15&deg;, door &lt; 5&deg;), pulling (door 5&ndash;80&deg; and still gaining).</li>
+  </ul>
+  <p class="ink2">Generated by <code>failure_analysis/scripts/make_report_html.py</code> from <code>failure_analysis/artifacts/pi05_254000/</code>.
+  Method and commands: <code>docs/08_failure_analysis_safe.md</code>.</p>
+</details>
+</section>
+<footer>Argonne RPL digital-twin project &middot; generated November 2026</footer>
+</main>
+
+<script id="data" type="application/json">{"replan":{"arms":{"baseline":{"n":140,"n_success":34,"sr":0.24285714285714285,"sr_ci":[0.17931156147719365,0.3201378328565735],"groups":{"success":34,"stalled":67,"never":39},"episodes_triggered":0,"triggers_per_grid_inference":0.0,"alarms_per_grid_inference":0.07307060755336617,"extra_inferences_per_episode":0,"inferences_per_episode":34.8,"inferences_per_sim_min":24.085326917610416,"policy_gpu_s_per_sim_min":18.491814592361504,"per_step_gpu_s_per_sim_min":12.26211617798038,"inference_gpu_s_per_sim_min":6.229698414381125,"median_first_trigger_s":null,"median_success_s":45.2,"median_max_door_deg":45.217766465999304},"alarm":{"n":140,"n_success":39,"sr":0.2785714285714286,"sr_ci":[0.210984864123534,0.35798544766387663],"groups":{"success":39,"stalled":69,"never":32},"episodes_triggered":114,"triggers_per_grid_inference":0.075,"alarms_per_grid_inference":0.075,"extra_inferences_per_episode":10.164285714285715,"inferences_per_episode":44.16428571428571,"inferences_per_sim_min":31.300782139873945,"policy_gpu_s_per_sim_min":19.81770099759672,"per_step_gpu_s_per_sim_min":12.07061026970974,"inference_gpu_s_per_sim_min":7.747090727886982,"median_first_trigger_s":25.0,"median_success_s":39.550000000000004,"median_max_door_deg":51.54958917567478}},"paired":{"alarm":{"arm":"alarm","n_pairs":140,"both_success":16,"only_arm_success":23,"only_baseline_success":18,"delta_sr":0.03571428571428571,"mcnemar_p":0.5327092552361137,"replays_baseline_until_trigger":8,"replay_pairs":[{"seed":30000,"first_trigger_s":15.0,"baseline":"never","baseline_max_door_deg":4.7,"arm":"stalled","arm_max_door_deg":46.6},{"seed":31000,"first_trigger_s":17.5,"baseline":"never","baseline_max_door_deg":0.0,"arm":"never","arm_max_door_deg":0.0},{"seed":32000,"first_trigger_s":42.5,"baseline":"stalled","baseline_max_door_deg":41.9,"arm":"stalled","arm_max_door_deg":41.9},{"seed":32011,"first_trigger_s":25.0,"baseline":"stalled","baseline_max_door_deg":38.0,"arm":"stalled","arm_max_door_deg":66.0},{"seed":33000,"first_trigger_s":22.5,"baseline":"stalled","baseline_max_door_deg":41.3,"arm":"stalled","arm_max_door_deg":35.3},{"seed":34000,"first_trigger_s":27.5,"baseline":"stalled","baseline_max_door_deg":37.5,"arm":"stalled","arm_max_door_deg":52.1},{"seed":35000,"first_trigger_s":25.0,"baseline":"stalled","baseline_max_door_deg":44.7,"arm":"stalled","arm_max_door_deg":44.8},{"seed":36000,"first_trigger_s":47.5,"baseline":"stalled","baseline_max_door_deg":32.2,"arm":"stalled","arm_max_door_deg":32.2}],"never_pulled":{"baseline":39,"arm":32,"never_to_pulled":25,"pulled_to_never":18,"sign_test_p":0.3603776529357674}}},"online_detection_baseline":{"auroc_20s":0.6548279689234184,"auroc_30s":0.6681465038845728,"alarm_before_35s":88,"sr_if_alarm_before_35s":0.19318181818181818,"sr_if_no_alarm_before_35s":0.3269230769230769},"n_common_seeds":140,"baseline":"baseline","server":{"baseline":{"kind":"pong","policy_type":"pi05","checkpoint":"/vast/users/yongho.kim/repo/digitaltwin/training/artifacts/train/pi05_openarm-cabinet-vr-dt_e20_20261112-171850/checkpoints/254000/pretrained_model","n_action_steps":50,"chunk_size":50,"num_inference_steps":10,"device":"cuda:0"},"alarm":{"kind":"pong","policy_type":"pi05","checkpoint":"/vast/users/yongho.kim/repo/digitaltwin/training/artifacts/train/pi05_openarm-cabinet-vr-dt_e20_20261112-171850/checkpoints/254000/pretrained_model","n_action_steps":50,"chunk_size":50,"num_inference_steps":10,"device":"cuda:0"}}},"skip":{"arms":{"fixed25":{"n":70,"n_success":20,"sr":0.2857142857142857,"sr_ci":[0.1932207659180313,0.40050418045366165],"groups":{"success":20,"stalled":35,"never":15},"episodes_triggered":70,"triggers_per_grid_inference":1.0,"alarms_per_grid_inference":0.06380263717566993,"extra_inferences_per_episode":33.5,"inferences_per_episode":67.08571428571429,"inferences_per_sim_min":48.08027029794205,"policy_gpu_s_per_sim_min":21.29744093538466,"per_step_gpu_s_per_sim_min":10.360087604582269,"inference_gpu_s_per_sim_min":10.93735333080239,"median_first_trigger_s":0.0,"median_success_s":38.825,"median_max_door_deg":50.02429011324776},"skip":{"n":70,"n_success":25,"sr":0.35714285714285715,"sr_ci":[0.2550317346898087,0.4741182295579866],"groups":{"success":25,"stalled":35,"never":10},"episodes_triggered":68,"triggers_per_grid_inference":0.34668446817979526,"alarms_per_grid_inference":0.07343124165554073,"extra_inferences_per_episode":11.071428571428571,"inferences_per_episode":43.17142857142857,"inferences_per_sim_min":32.44258760590093,"policy_gpu_s_per_sim_min":18.154885623557405,"per_step_gpu_s_per_sim_min":10.294278974409968,"inference_gpu_s_per_sim_min":7.86060664914744,"median_first_trigger_s":5.0,"median_success_s":44.5,"median_max_door_deg":56.37434430536529},"baseline":{"n":70,"n_success":19,"sr":0.2714285714285714,"sr_ci":[0.18119460808784751,0.38544533470862496],"groups":{"success":19,"stalled":32,"never":19},"episodes_triggered":0,"triggers_per_grid_inference":0.0,"alarms_per_grid_inference":0.0688497061293031,"extra_inferences_per_episode":0,"inferences_per_episode":34.02857142857143,"inferences_per_sim_min":24.105042123105726,"policy_gpu_s_per_sim_min":20.355105395766685,"per_step_gpu_s_per_sim_min":13.878510894512887,"inference_gpu_s_per_sim_min":6.4765945012538,"median_first_trigger_s":null,"median_success_s":45.150000000000006,"median_max_door_deg":44.49048280053447}},"paired":{"skip":{"arm":"skip","n_pairs":70,"both_success":7,"only_arm_success":18,"only_baseline_success":13,"delta_sr":0.07142857142857142,"mcnemar_p":0.47312965989112854,"replays_baseline_until_trigger":2,"replay_pairs":[{"seed":33006,"first_trigger_s":0.0,"baseline":"stalled","baseline_max_door_deg":41.7,"arm":"success","arm_max_door_deg":86.3},{"seed":35002,"first_trigger_s":0.0,"baseline":"never","baseline_max_door_deg":7.3,"arm":"never","arm_max_door_deg":0.0}],"never_pulled":{"baseline":15,"arm":10,"never_to_pulled":8,"pulled_to_never":3,"sign_test_p":0.2265625}},"baseline":{"arm":"baseline","n_pairs":70,"both_success":4,"only_arm_success":15,"only_baseline_success":16,"delta_sr":-0.014285714285714285,"mcnemar_p":1.0,"replays_baseline_until_trigger":0,"replay_pairs":[],"never_pulled":{"baseline":15,"arm":19,"never_to_pulled":10,"pulled_to_never":14,"sign_test_p":0.5412561893463135}}},"online_detection_baseline":{"auroc_20s":0.701,"auroc_30s":0.735,"alarm_before_35s":40,"sr_if_alarm_before_35s":0.175,"sr_if_no_alarm_before_35s":0.43333333333333335},"n_common_seeds":70,"baseline":"fixed25","server":{"fixed25":{"kind":"pong","policy_type":"pi05","checkpoint":"/vast/users/yongho.kim/repo/digitaltwin/training/artifacts/train/pi05_openarm-cabinet-vr-dt_e20_20261112-171850/checkpoints/254000/pretrained_model","n_action_steps":50,"chunk_size":50,"num_inference_steps":10,"device":"cuda:0"},"skip":{"kind":"pong","policy_type":"pi05","checkpoint":"/vast/users/yongho.kim/repo/digitaltwin/training/artifacts/train/pi05_openarm-cabinet-vr-dt_e20_20261112-171850/checkpoints/254000/pretrained_model","n_action_steps":50,"chunk_size":50,"num_inference_steps":10,"device":"cuda:0"},"baseline":{"kind":"pong","policy_type":"pi05","checkpoint":"/vast/users/yongho.kim/repo/digitaltwin/training/artifacts/train/pi05_openarm-cabinet-vr-dt_e20_20261112-171850/checkpoints/254000/pretrained_model","n_action_steps":50,"chunk_size":50,"num_inference_steps":10,"device":"cuda:0"}}},"n":280,"n_success":68,"sr":0.24285714285714285,"sr_ci":[0.19632971649063263,0.29634507113739655],"groups":{"never":91,"stalled":121,"success":68},"group_sizes_safe":{"success":68,"stalled":121,"never":91},"steps":{"never":{"n":91,"lever_turned":55,"lever_t":10.4,"door_moved":41,"door_t":19.0,"max_door_median":3.4631468868081194,"stuck_t":null,"success_t":null},"stalled":{"n":121,"lever_turned":121,"lever_t":11.45,"door_moved":121,"door_t":20.0,"max_door_median":49.81593006997464,"stuck_t":35.8,"success_t":null},"success":{"n":68,"lever_turned":68,"lever_t":10.325,"door_moved":68,"door_t":18.0,"max_door_median":86.17847751291018,"stuck_t":null,"success_t":44.1}},"never_no_lever":36,"curves":{"door":{"success":[[0.0,0.0,68],[2.5,0.0,68],[5.0,0.0,68],[7.5,0.0,68],[10.0,0.0,68],[12.5,0.0,68],[15.0,0.2,68],[17.5,4.3,68],[20.0,4.2,68],[22.5,9.9,68],[25.0,23.1,68],[27.5,33.6,64],[30.0,44.5,63],[32.5,52.3,61],[35.0,54.8,53],[37.5,58.5,45],[40.0,63.0,42],[42.5,68.1,38],[45.0,70.2,30],[47.5,71.5,23],[50.0,71.7,17],[52.5,72.8,12]],"stalled":[[0.0,0.0,121],[2.5,0.0,121],[5.0,0.0,121],[7.5,0.0,121],[10.0,0.0,121],[12.5,0.0,121],[15.0,0.3,121],[17.5,2.5,121],[20.0,1.3,121],[22.5,3.5,121],[25.0,8.8,121],[27.5,23.4,121],[30.0,36.5,121],[32.5,39.5,121],[35.0,43.1,121],[37.5,44.3,121],[40.0,45.9,121],[42.5,45.5,121],[45.0,45.2,121],[47.5,45.5,121],[50.0,45.5,121],[52.5,47.2,121],[55.0,47.2,121],[57.5,47.2,121],[60.0,47.2,121],[62.5,47.2,121],[65.0,47.2,121],[67.5,47.2,121],[70.0,47.2,121],[72.5,47.2,121],[75.0,47.2,121],[77.5,47.2,121],[80.0,47.2,121],[82.5,47.3,121],[85.0,47.3,121],[87.5,47.3,121],[90.0,47.3,121],[92.5,48.3,121],[95.0,48.3,121],[97.5,47.9,121]],"never":[[0.0,0.0,91],[2.5,0.0,91],[5.0,0.0,91],[7.5,0.0,91],[10.0,0.0,91],[12.5,0.0,91],[15.0,0.0,91],[17.5,0.0,91],[20.0,0.0,91],[22.5,0.0,91],[25.0,0.0,91],[27.5,0.0,91],[30.0,0.0,91],[32.5,0.0,91],[35.0,0.0,91],[37.5,0.0,91],[40.0,0.0,91],[42.5,0.0,91],[45.0,0.0,91],[47.5,0.0,91],[50.0,0.0,91],[52.5,0.0,91],[55.0,0.0,91],[57.5,0.0,91],[60.0,0.0,91],[62.5,0.0,91],[65.0,0.0,91],[67.5,0.0,91],[70.0,0.0,91],[72.5,0.0,91],[75.0,0.1,91],[77.5,0.0,91],[80.0,0.0,91],[82.5,0.0,91],[85.0,0.0,91],[87.5,0.0,91],[90.0,0.1,91],[92.5,0.1,91],[95.0,0.0,91],[97.5,0.3,91]]},"warning":{"success":[[0.0,0.421,0.408,0.428,68],[2.5,0.399,0.381,0.425,68],[5.0,0.355,0.322,0.43,68],[7.5,0.319,0.285,0.421,68],[10.0,0.318,0.266,0.405,68],[12.5,0.34,0.26,0.4,68],[15.0,0.339,0.25,0.466,68],[17.5,0.339,0.228,0.487,68],[20.0,0.332,0.193,0.563,68],[22.5,0.327,0.164,0.588,68],[25.0,0.343,0.122,0.645,68],[27.5,0.362,0.143,0.692,64],[30.0,0.394,0.141,0.743,63],[32.5,0.435,0.156,0.783,61],[35.0,0.5,0.201,0.812,53],[37.5,0.66,0.268,0.862,45],[40.0,0.732,0.461,0.893,42],[42.5,0.788,0.529,0.902,38],[45.0,0.836,0.578,0.921,30],[47.5,0.847,0.47,0.937,23],[50.0,0.908,0.569,0.948,17],[52.5,0.941,0.812,0.953,12]],"stalled":[[0.0,0.419,0.409,0.43,121],[2.5,0.406,0.386,0.432,121],[5.0,0.4,0.357,0.441,121],[7.5,0.377,0.313,0.429,121],[10.0,0.369,0.299,0.436,121],[12.5,0.365,0.299,0.442,121],[15.0,0.394,0.32,0.511,121],[17.5,0.44,0.345,0.563,121],[20.0,0.456,0.351,0.598,121],[22.5,0.522,0.334,0.641,121],[25.0,0.555,0.343,0.678,121],[27.5,0.61,0.333,0.724,121],[30.0,0.63,0.346,0.782,121],[32.5,0.697,0.387,0.828,121],[35.0,0.736,0.407,0.865,121],[37.5,0.773,0.476,0.889,121],[40.0,0.827,0.518,0.918,121],[42.5,0.873,0.535,0.928,121],[45.0,0.907,0.575,0.94,121],[47.5,0.919,0.635,0.951,121],[50.0,0.934,0.706,0.958,121],[52.5,0.945,0.78,0.963,121],[55.0,0.954,0.811,0.967,121],[57.5,0.961,0.815,0.969,121],[60.0,0.964,0.839,0.97,121],[62.5,0.966,0.857,0.972,121],[65.0,0.968,0.899,0.973,121],[67.5,0.969,0.932,0.974,121],[70.0,0.971,0.94,0.975,121],[72.5,0.969,0.946,0.976,121],[75.0,0.971,0.951,0.976,121],[77.5,0.971,0.958,0.976,121],[80.0,0.971,0.958,0.976,121],[82.5,0.971,0.962,0.976,121],[85.0,0.971,0.963,0.976,121],[87.5,0.97,0.965,0.976,121],[90.0,0.971,0.964,0.976,121],[92.5,0.97,0.966,0.976,121],[95.0,0.97,0.966,0.976,121],[97.5,0.971,0.966,0.975,121]],"never":[[0.0,0.42,0.411,0.431,91],[2.5,0.406,0.381,0.435,91],[5.0,0.376,0.331,0.432,91],[7.5,0.349,0.304,0.414,91],[10.0,0.363,0.314,0.431,91],[12.5,0.398,0.33,0.48,91],[15.0,0.458,0.384,0.523,91],[17.5,0.516,0.435,0.622,91],[20.0,0.614,0.483,0.709,91],[22.5,0.703,0.571,0.776,91],[25.0,0.77,0.597,0.832,91],[27.5,0.826,0.645,0.879,91],[30.0,0.875,0.713,0.913,91],[32.5,0.908,0.79,0.933,91],[35.0,0.931,0.83,0.944,91],[37.5,0.939,0.865,0.952,91],[40.0,0.944,0.891,0.957,91],[42.5,0.948,0.913,0.961,91],[45.0,0.951,0.929,0.964,91],[47.5,0.952,0.937,0.965,91],[50.0,0.956,0.944,0.965,91],[52.5,0.958,0.948,0.966,91],[55.0,0.961,0.953,0.967,91],[57.5,0.962,0.955,0.967,91],[60.0,0.963,0.955,0.967,91],[62.5,0.963,0.956,0.969,91],[65.0,0.964,0.957,0.969,91],[67.5,0.964,0.956,0.97,91],[70.0,0.964,0.954,0.97,91],[72.5,0.963,0.95,0.969,91],[75.0,0.963,0.949,0.97,91],[77.5,0.963,0.946,0.969,91],[80.0,0.962,0.943,0.969,91],[82.5,0.962,0.945,0.969,91],[85.0,0.962,0.946,0.969,91],[87.5,0.962,0.946,0.969,91],[90.0,0.963,0.946,0.971,91],[92.5,0.963,0.946,0.971,91],[95.0,0.963,0.948,0.972,91],[97.5,0.964,0.946,0.971,91]]}},"tell":{"stalled":[[0.0,0.505],[2.5,0.571],[5.0,0.611],[7.5,0.606],[10.0,0.6],[12.5,0.589],[15.0,0.614],[17.5,0.634],[20.0,0.642],[22.5,0.65],[25.0,0.647],[27.5,0.654],[30.0,0.66]],"never":[[0.0,0.559],[2.5,0.555],[5.0,0.549],[7.5,0.574],[10.0,0.609],[12.5,0.649],[15.0,0.698],[17.5,0.734],[20.0,0.761],[22.5,0.787],[25.0,0.799],[27.5,0.822],[30.0,0.839]]},"door_tell":[[0.0,0.5],[2.5,0.5],[5.0,0.5],[7.5,0.501],[10.0,0.534],[12.5,0.532],[15.0,0.514],[17.5,0.562],[20.0,0.593],[22.5,0.608],[25.0,0.628],[27.5,0.619],[30.0,0.66]],"fair_until":30.0,"tell_never_20":0.761,"tell_never_30":0.839,"tell_stalled_20":0.642,"tell_stalled_30":0.66,"door_tell_25":0.628,"pull_speed":{"success":4.391999816894531,"stalled":2.98100004196167,"n_success":65,"n_stalled":120},"phases":[{"key":"reach","label":"Reaching the handle","auroc":0.614,"n_s":68,"n_f":212},{"key":"turn_lever","label":"Turning the handle","auroc":0.621,"n_s":68,"n_f":198},{"key":"pull","label":"Pulling the door","auroc":0.771,"n_s":68,"n_f":162}],"examples":[{"group":"success","shard":"5","episode":28,"seed":24028,"max_door":87,"end_s":42.5,"pts":[[0.0,-0.013,0.406,0.0,0.0,"reach"],[2.5,-0.007,0.399,0.0,0.0,"reach"],[5.0,-0.055,0.345,0.0,0.0,"reach"],[7.5,-0.042,0.303,0.0,21.6,"turn_lever"],[10.0,-0.014,0.288,0.0,35.0,"turn_lever"],[12.5,-0.028,0.261,4.1,83.1,"turn_lever"],[15.0,0.044,0.305,6.5,90.0,"pull"],[17.5,0.046,0.351,4.7,90.0,"pull"],[20.0,0.032,0.382,0.9,85.2,"pull"],[22.5,0.0,0.382,4.0,90.0,"pull"],[25.0,-0.008,0.375,20.1,89.4,"pull"],[27.5,0.001,0.376,41.5,81.5,"pull"],[30.0,0.082,0.458,63.9,89.1,"pull"],[32.5,0.059,0.517,66.8,61.9,"pull"],[35.0,0.027,0.544,66.8,58.8,"pull"],[37.5,0.075,0.619,66.8,55.9,"pull"],[40.0,0.084,0.703,74.4,53.1,"pull"]]},{"group":"success","shard":"5","episode":3,"seed":24003,"max_door":83,"end_s":45.0,"pts":[[0.0,0.004,0.424,0.0,0.0,"reach"],[2.5,-0.035,0.389,0.0,0.0,"reach"],[5.0,-0.031,0.358,0.0,0.0,"reach"],[7.5,-0.06,0.298,0.0,10.0,"reach"],[10.0,-0.035,0.263,0.0,47.2,"turn_lever"],[12.5,0.0,0.263,0.0,62.6,"turn_lever"],[15.0,-0.03,0.233,0.0,61.2,"turn_lever"],[17.5,-0.023,0.21,0.4,55.3,"turn_lever"],[20.0,0.042,0.252,0.5,52.0,"turn_lever"],[22.5,0.067,0.319,0.5,49.3,"turn_lever"],[25.0,0.03,0.349,0.8,50.7,"turn_lever"],[27.5,0.058,0.407,15.5,76.9,"pull"],[30.0,0.015,0.422,34.5,90.0,"pull"],[32.5,-0.013,0.409,46.2,90.0,"pull"],[35.0,0.021,0.43,60.8,90.0,"pull"],[37.5,0.008,0.437,65.5,82.6,"pull"],[40.0,0.069,0.507,66.4,79.1,"pull"],[42.5,0.086,0.592,76.2,75.7,"pull"]]},{"group":"stalled","shard":"4","episode":2,"seed":23002,"max_door":57,"end_s":100.0,"pts":[[0.0,0.009,0.428,0.0,0.0,"reach"],[2.5,-0.014,0.414,0.0,0.0,"reach"],[5.0,0.004,0.418,0.0,0.0,"reach"],[7.5,-0.005,0.413,0.1,4.3,"reach"],[10.0,-0.048,0.366,0.1,29.6,"turn_lever"],[12.5,-0.023,0.342,0.4,68.7,"turn_lever"],[15.0,0.029,0.371,0.0,90.0,"turn_lever"],[17.5,0.017,0.389,3.6,89.7,"turn_lever"],[20.0,0.068,0.456,8.0,88.6,"pull"],[22.5,0.046,0.502,0.0,85.6,"pull"],[25.0,0.053,0.555,4.2,87.1,"pull"],[27.5,0.055,0.61,21.2,90.0,"pull"],[30.0,0.097,0.707,32.9,90.0,"pull"],[32.5,0.031,0.738,39.1,90.0,"pull"],[35.0,0.022,0.759,50.3,90.0,"pull"],[37.5,0.063,0.822,55.6,86.9,"pull"],[40.0,-0.008,0.814,55.6,83.4,"pull"],[42.5,0.048,0.862,55.6,79.9,"pull"],[45.0,0.045,0.907,56.7,76.5,"pull"],[47.5,0.024,0.932,56.7,73.2,"pull"],[50.0,0.016,0.948,56.7,69.8,"stall"],[52.5,0.008,0.956,56.7,66.6,"stall"],[55.0,0.008,0.964,56.7,63.4,"stall"],[57.5,0.003,0.967,56.7,60.4,"stall"],[60.0,0.004,0.971,56.7,57.4,"stall"],[62.5,0.003,0.974,56.7,54.5,"stall"],[65.0,0.002,0.975,56.7,51.7,"stall"],[67.5,0.001,0.976,56.7,49.0,"stall"],[70.0,-0.0,0.976,56.7,46.4,"stall"],[72.5,0.0,0.976,56.7,44.0,"stall"],[75.0,0.001,0.977,56.7,41.6,"stall"],[77.5,0.0,0.977,56.7,39.3,"stall"],[80.0,-0.001,0.977,56.7,37.2,"stall"],[82.5,0.0,0.977,56.7,35.1,"stall"],[85.0,0.0,0.977,56.7,33.1,"stall"],[87.5,-0.0,0.977,56.7,31.3,"stall"],[90.0,0.001,0.977,56.7,29.5,"stall"],[92.5,0.001,0.978,56.7,27.8,"stall"],[95.0,-0.0,0.978,56.7,26.2,"stall"],[97.5,-0.0,0.977,56.7,24.8,"stall"]]},{"group":"stalled","shard":"3","episode":8,"seed":22008,"max_door":57,"end_s":100.0,"pts":[[0.0,-0.009,0.411,0.0,0.0,"reach"],[2.5,-0.007,0.403,0.0,0.0,"reach"],[5.0,-0.01,0.394,0.0,0.0,"reach"],[7.5,0.002,0.395,0.0,12.4,"reach"],[10.0,-0.001,0.394,0.0,47.5,"turn_lever"],[12.5,-0.044,0.35,0.0,60.6,"turn_lever"],[15.0,0.031,0.382,1.7,74.8,"turn_lever"],[17.5,0.083,0.464,8.7,82.8,"pull"],[20.0,-0.016,0.448,3.2,79.3,"pull"],[22.5,0.102,0.55,6.8,79.5,"pull"],[25.0,0.018,0.569,0.7,69.5,"pull"],[27.5,0.075,0.644,6.2,79.7,"pull"],[30.0,0.058,0.701,16.9,79.4,"pull"],[32.5,0.064,0.765,38.3,88.0,"pull"],[35.0,0.034,0.8,57.0,78.4,"pull"],[37.5,0.027,0.826,57.0,75.0,"pull"],[40.0,0.001,0.827,57.0,71.7,"pull"],[42.5,0.05,0.877,57.0,68.4,"pull"],[45.0,0.041,0.918,57.3,65.2,"pull"],[47.5,0.017,0.935,57.3,62.1,"stall"],[50.0,0.012,0.947,57.3,59.0,"stall"],[52.5,0.008,0.955,57.3,56.1,"stall"],[55.0,0.007,0.961,57.3,53.2,"stall"],[57.5,0.004,0.966,57.3,50.5,"stall"],[60.0,0.003,0.968,57.3,47.8,"stall"],[62.5,0.003,0.971,57.3,45.3,"stall"],[65.0,0.002,0.973,57.3,42.9,"stall"],[67.5,0.001,0.974,57.3,40.6,"stall"],[70.0,-0.0,0.974,57.3,38.3,"stall"],[72.5,-0.0,0.974,57.3,36.2,"stall"],[75.0,0.0,0.974,57.3,34.2,"stall"],[77.5,0.001,0.975,57.3,32.3,"stall"],[80.0,-0.001,0.974,57.3,30.5,"stall"],[82.5,0.001,0.974,57.3,28.8,"stall"],[85.0,0.001,0.975,57.3,27.1,"stall"],[87.5,-0.001,0.974,57.3,25.6,"stall"],[90.0,0.001,0.975,57.3,24.1,"stall"],[92.5,0.0,0.976,57.3,22.7,"stall"],[95.0,0.001,0.976,57.3,21.4,"stall"],[97.5,-0.002,0.975,57.3,20.2,"stall"]]},{"group":"never","shard":"7","episode":27,"seed":26027,"max_door":0,"end_s":100.0,"pts":[[0.0,0.008,0.427,0.0,0.0,"reach"],[2.5,-0.014,0.413,0.0,0.0,"reach"],[5.0,-0.037,0.376,0.0,0.0,"reach"],[7.5,-0.031,0.346,0.0,0.0,"reach"],[10.0,0.029,0.375,0.0,0.0,"reach"],[12.5,0.056,0.431,0.0,0.0,"reach"],[15.0,0.031,0.462,0.0,11.0,"reach"],[17.5,0.072,0.534,0.0,10.4,"reach"],[20.0,0.063,0.597,0.0,9.8,"reach"],[22.5,0.087,0.684,0.0,9.2,"reach"],[25.0,0.071,0.755,0.0,8.7,"reach"],[27.5,0.092,0.847,0.0,8.1,"reach"],[30.0,0.024,0.871,0.0,7.7,"reach"],[32.5,0.049,0.92,0.0,7.2,"reach"],[35.0,0.025,0.944,0.0,6.8,"reach"],[37.5,0.005,0.949,0.0,6.4,"reach"],[40.0,0.005,0.954,0.0,6.0,"reach"],[42.5,0.003,0.957,0.0,5.7,"reach"],[45.0,0.001,0.958,0.0,5.3,"reach"],[47.5,-0.009,0.948,0.0,5.0,"reach"],[50.0,-0.001,0.947,0.0,4.7,"reach"],[52.5,0.001,0.948,0.0,4.4,"reach"],[55.0,0.006,0.955,0.0,4.2,"reach"],[57.5,0.003,0.957,0.0,3.9,"reach"],[60.0,0.0,0.958,0.0,3.7,"reach"],[62.5,0.001,0.959,0.0,3.5,"reach"],[65.0,0.001,0.959,0.0,3.3,"reach"],[67.5,-0.002,0.957,0.0,3.1,"reach"],[70.0,0.001,0.958,0.0,2.9,"reach"],[72.5,0.002,0.96,0.0,2.7,"reach"],[75.0,-0.003,0.957,0.0,2.6,"reach"],[77.5,-0.003,0.954,0.0,2.4,"reach"],[80.0,-0.01,0.944,0.0,1.4,"reach"],[82.5,0.002,0.946,0.0,1.0,"reach"],[85.0,-0.0,0.946,0.0,0.9,"reach"],[87.5,-0.005,0.941,0.0,1.1,"reach"],[90.0,0.003,0.944,0.0,1.1,"reach"],[92.5,-0.007,0.937,0.0,0.7,"reach"],[95.0,0.001,0.938,0.0,0.6,"reach"],[97.5,-0.001,0.937,0.0,0.6,"reach"]]},{"group":"never","shard":"3","episode":24,"seed":22024,"max_door":19,"end_s":100.0,"pts":[[0.0,0.022,0.442,0.0,0.0,"reach"],[2.5,-0.008,0.433,0.0,0.0,"reach"],[5.0,-0.038,0.395,0.0,0.0,"reach"],[7.5,-0.057,0.337,0.0,14.5,"reach"],[10.0,-0.022,0.315,0.3,54.8,"turn_lever"],[12.5,0.024,0.339,0.0,80.5,"turn_lever"],[15.0,0.092,0.431,0.0,77.1,"turn_lever"],[17.5,0.139,0.57,0.0,62.1,"turn_lever"],[20.0,0.114,0.684,0.0,59.1,"turn_lever"],[22.5,0.044,0.728,0.0,53.7,"turn_lever"],[25.0,0.027,0.755,2.8,55.6,"turn_lever"],[27.5,0.032,0.787,18.5,82.1,"pull"],[30.0,0.088,0.875,18.8,67.3,"pull"],[32.5,0.041,0.916,18.8,64.1,"pull"],[35.0,0.015,0.93,18.8,61.0,"pull"],[37.5,0.005,0.936,18.8,58.0,"pull"],[40.0,0.008,0.944,18.8,55.1,"stall"],[42.5,-0.001,0.943,18.8,52.3,"stall"],[45.0,-0.016,0.927,18.8,49.6,"stall"],[47.5,0.01,0.937,18.8,47.0,"stall"],[50.0,0.016,0.952,18.8,44.5,"stall"],[52.5,0.005,0.957,18.8,42.1,"stall"],[55.0,0.004,0.961,18.8,39.8,"stall"],[57.5,0.003,0.964,18.8,37.6,"stall"],[60.0,0.002,0.966,18.8,35.5,"stall"],[62.5,0.001,0.967,18.8,33.6,"stall"],[65.0,0.0,0.967,18.8,31.7,"stall"],[67.5,-0.001,0.966,18.8,29.9,"stall"],[70.0,0.0,0.966,18.8,28.2,"stall"],[72.5,-0.0,0.966,18.8,26.6,"stall"],[75.0,0.0,0.966,18.8,25.1,"stall"],[77.5,-0.0,0.966,18.8,23.6,"stall"],[80.0,-0.001,0.966,18.8,22.3,"stall"],[82.5,-0.001,0.965,18.8,21.0,"stall"],[85.0,0.001,0.966,18.8,19.8,"stall"],[87.5,-0.001,0.965,18.8,18.6,"stall"],[90.0,0.001,0.965,18.8,17.5,"stall"],[92.5,-0.001,0.964,18.8,16.5,"stall"],[95.0,-0.001,0.963,18.8,15.6,"stall"],[97.5,0.001,0.964,18.8,14.6,"stall"]]}],"early_pull":{"success":0.00293961884798827,"failure":0.03223726142399995},"decision_every_s":2.5,"onset_median_s":20.0,"setup":{"task":"Isaac-OpenDoor-Bimanual-OpenArm-IK-Abs-Visuomotor-v0","prompt":"Open the cabinet door by pulling its handle with the right gripper.","checkpoint":"254000","run":"pi05_openarm-cabinet-vr-dt_e20_20261112-171850","horizon_s":100.0,"hz":20.0,"n_action_steps":50,"denoise_steps":10,"jitter":"task-default (+/-0.02 m, +/-0.05 rad)","lstm_lr":"0.0001","lstm_reg":"0.1","lstm_auroc":0.7121947835738068,"mlp_auroc":0.6577413984461709,"feat":"pre_velocity (horizon=mean, denoise=mean, dim 1024)"}}</script>
+<script>
+(function(){
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const GROUPS = [
+  {key:"success", name:"Opened the door", short:"Opened", color:"--s-success"},
+  {key:"stalled", name:"Got stuck partway", short:"Got stuck", color:"--s-stalled"},
+  {key:"never",   name:"Never really pulled", short:"Never pulled", color:"--s-never"},
+];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+function txt(tag, attrs, s, parent){ const e=el(tag, attrs, parent); e.textContent=s; return e; }
+function h(tag, s, cls){ const e=document.createElement(tag); if(s!==undefined) e.textContent=s; if(cls) e.className=cls; return e; }
+const pct = v => Math.round(v*100);
+
+/* ---------- theme toggle ---------- */
+const root = document.documentElement;
+document.getElementById("themeToggle").addEventListener("click", () => {
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark"; renderAll();
+});
+
+/* ---------- legend + table helpers ---------- */
+function legend(id, items, shape){
+  const L=document.getElementById(id); L.replaceChildren();
+  items.forEach(it => { const s=h("span"); const k=h("i"); k.className = shape==="rect"?"key-rect":"key-line";
+    if(shape==="rect") k.style.background=css(it.color); else k.style.borderTopColor=css(it.color);
+    s.appendChild(k); s.appendChild(document.createTextNode(it.name)); L.appendChild(s); });
+}
+function table(id, head, rows, numCols){
+  const T=document.getElementById(id); T.replaceChildren();
+  const tr=h("tr"); head.forEach((c,i)=>{ const th=h("th",c); if(numCols&&numCols.includes(i)) th.className="num"; tr.appendChild(th); }); T.appendChild(tr);
+  rows.forEach(r=>{ const tr=h("tr"); r.forEach((c,i)=>{ const td=h("td", c===null||c===undefined?"-":String(c)); if(numCols&&numCols.includes(i)) td.className="num"; tr.appendChild(td); }); T.appendChild(tr); });
+}
+
+/* ---------- tooltip ---------- */
+function makeTip(container){ let t=container.querySelector(".tip"); if(!t){ t=h("div",undefined,"tip"); container.appendChild(t);} return t; }
+function showTip(tip, container, x, y, head, rows){
+  tip.replaceChildren(); tip.appendChild(h("div", head, "t-head"));
+  rows.forEach(r=>{ const row=h("div",undefined,"row"); if(r.color){ const k=h("i",undefined,"k"); k.style.borderTopColor=css(r.color); row.appendChild(k);}
+    row.appendChild(h("b", r.value)); row.appendChild(h("span", r.label)); tip.appendChild(row); });
+  const cw=container.clientWidth; tip.style.opacity=1;
+  const tw=tip.offsetWidth; tip.style.left=Math.min(Math.max(0,x+14), cw-tw)+"px"; tip.style.top=Math.max(0,y-10)+"px";
+}
+
+/* ---------- line chart ---------- */
+function lineChart(id, o){
+  const C=document.getElementById(id); C.replaceChildren();
+  // right margin fits the longest end label (~7px per character at 12px)
+  const endChars=Math.max(o.endLabels===false?0:Math.max(...o.series.map(s=>s.short.length)), (o.refLabel||"").length);
+  const W=Math.max(300, C.clientWidth), H=o.height||300, m={l:44,r:Math.max(24,16+7*endChars),t:30,b:44};
+  const svg=el("svg",{viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":o.aria}, C);
+  const x=v=>m.l+(v-o.x0)/(o.x1-o.x0)*(W-m.l-m.r), y=v=>H-m.b-(v-o.y0)/(o.y1-o.y0)*(H-m.t-m.b);
+  if(o.shade){ el("rect",{x:x(o.shade[0]),y:m.t,width:x(o.shade[1])-x(o.shade[0]),height:H-m.t-m.b,fill:css("--wash")},svg);
+    txt("text",{x:(x(o.shade[0])+x(o.shade[1]))/2,y:m.t+14,"text-anchor":"middle",class:"lbl"},o.shadeLabel,svg); }
+  o.yTicks.forEach(v=>{ el("line",{x1:m.l,x2:W-m.r,y1:y(v),y2:y(v),stroke:css("--grid"),"stroke-width":1},svg);
+    txt("text",{x:m.l-8,y:y(v)+4,"text-anchor":"end"},o.yFmt(v),svg); });
+  // thin x ticks so labels stay >= ~46px apart on narrow screens
+  const tickGap=(x(o.xTicks[1])-x(o.xTicks[0]))||1, every=Math.ceil(46/tickGap);
+  o.xTicks.filter((v,i)=>i%every===0).forEach(v=>{ txt("text",{x:x(v),y:H-m.b+18,"text-anchor":"middle"},v+" s",svg); });
+  el("line",{x1:m.l,x2:W-m.r,y1:H-m.b,y2:H-m.b,stroke:css("--axis"),"stroke-width":1},svg);
+  txt("text",{x:m.l+(W-m.l-m.r)/2,y:H-6,"text-anchor":"middle"},o.xLabel,svg);
+  txt("text",{x:0,y:12,class:"lbl"},o.yLabel,svg);  // y-axis title above the plot, horizontal
+  if(o.ref!==undefined){ el("line",{x1:m.l,x2:W-m.r,y1:y(o.ref),y2:y(o.ref),stroke:css("--axis"),"stroke-width":1},svg);
+    txt("text",{x:W-m.r+6,y:y(o.ref)+4},o.refLabel,svg); }
+  o.series.forEach(s=>{
+    if(s.band){ const up=s.pts.map(p=>[x(p[0]),y(p[s.band[1]])]), lo=s.pts.map(p=>[x(p[0]),y(p[s.band[0]])]).reverse();
+      el("path",{d:"M"+up.concat(lo).map(p=>p.join(",")).join("L")+"Z",fill:css(s.color),opacity:.10},svg); }
+    el("path",{d:"M"+s.pts.map(p=>x(p[0])+","+y(p[1])).join("L"),fill:"none",stroke:css(s.color),"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"},svg);
+    const last=s.pts[s.pts.length-1];
+    el("circle",{cx:x(last[0]),cy:y(last[1]),r:4,fill:css(s.color),stroke:css("--surface"),"stroke-width":2},svg);
+    s._end=[x(last[0]),y(last[1])];
+  });
+  // end labels with simple collision avoidance via leader offsets
+  const ends=o.series.map(s=>({s,y:s._end[1]})).sort((a,b)=>a.y-b.y);
+  for(let i=1;i<ends.length;i++) if(ends[i].y-ends[i-1].y<15) ends[i].y=ends[i-1].y+15;
+  if(o.endLabels!==false) ends.forEach(e=>{ const lx=W-m.r+10; if(Math.abs(e.y-e.s._end[1])>2) el("line",{x1:e.s._end[0]+5,y1:e.s._end[1],x2:lx-2,y2:e.y-4,stroke:css("--axis"),"stroke-width":1},svg);
+    txt("text",{x:lx,y:e.y,class:"lbl"},e.s.short,svg); });
+  // crosshair + tooltip
+  const tip=makeTip(C), cross=el("line",{y1:m.t,y2:H-m.b,stroke:css("--axis"),"stroke-width":1,opacity:0},svg);
+  const hit=el("rect",{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:"transparent",tabindex:0},svg);
+  const xs=[...new Set(o.series.flatMap(s=>s.pts.map(p=>p[0])))].sort((a,b)=>a-b);
+  let fi=0;
+  function at(xv, px, py){ const xi=xs.reduce((b,v)=>Math.abs(v-xv)<Math.abs(b-xv)?v:b, xs[0]);
+    cross.setAttribute("x1",x(xi)); cross.setAttribute("x2",x(xi)); cross.setAttribute("opacity",1);
+    const rows=o.series.map(s=>{ const p=s.pts.find(q=>q[0]===xi); return {color:s.color,value:p?o.tipFmt(p):"-",label:s.short}; });
+    showTip(tip,C,px!==undefined?px:x(xi),py!==undefined?py:m.t,o.tipHead(xi),rows); }
+  hit.addEventListener("pointermove",ev=>{ const r=svg.getBoundingClientRect(), sx=(ev.clientX-r.left)*W/r.width;
+    at(o.x0+(sx-m.l)/(W-m.l-m.r)*(o.x1-o.x0), ev.clientX-r.left, ev.clientY-r.top); });
+  hit.addEventListener("pointerleave",()=>{ tip.style.opacity=0; cross.setAttribute("opacity",0); });
+  hit.addEventListener("focus",()=>at(xs[fi]));
+  hit.addEventListener("keydown",ev=>{ if(ev.key==="ArrowRight"){fi=Math.min(xs.length-1,fi+1);at(xs[fi]);} if(ev.key==="ArrowLeft"){fi=Math.max(0,fi-1);at(xs[fi]);} });
+  hit.addEventListener("blur",()=>{ tip.style.opacity=0; cross.setAttribute("opacity",0); });
+}
+
+/* ---------- horizontal bar chart from a 50% baseline ---------- */
+function phaseChart(){
+  const C=document.getElementById("phaseChart"); C.replaceChildren();
+  const rows=D.phases, W=Math.max(320,C.clientWidth), bh=22, gap=26, m={l:160,r:150,t:8,b:40};
+  const H=m.t+rows.length*(bh+gap)+m.b, max=30;
+  const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Points above a coin flip by task step"},C);
+  const x=v=>m.l+v/max*(W-m.l-m.r);
+  [0,10,20,30].forEach(v=>{ el("line",{x1:x(v),x2:x(v),y1:m.t,y2:H-m.b,stroke:css("--grid"),"stroke-width":1},svg);
+    txt("text",{x:x(v),y:H-m.b+16,"text-anchor":"middle"},v===0?"coin flip":"+"+v,svg); });
+  txt("text",{x:m.l+(W-m.l-m.r)/2,y:H-6,"text-anchor":"middle"},"tell-apart score, points above a coin flip (50%)",svg);
+  const tip=makeTip(C), best=Math.max(...rows.map(r=>r.auroc));
+  rows.forEach((r,i)=>{ const yy=m.t+i*(bh+gap)+gap/2, v=(r.auroc-.5)*100, w=Math.max(0,x(v)-x(0));
+    txt("text",{x:m.l-12,y:yy+bh/2+4,"text-anchor":"end",class:"lbl"},r.label,svg);
+    const fill=r.auroc===best?css("--emph"):css("--deemph");
+    const p=el("path",{d:`M${x(0)},${yy}h${Math.max(0,w-4)}a4,4 0 0 1 4,4v${bh-8}a4,4 0 0 1 -4,4h${-Math.max(0,w-4)}Z`,fill,tabindex:0},svg);
+    txt("text",{x:x(0)+w+8,y:yy+bh/2+4,class:"lbl"},`+${Math.round(v)} (${pct(r.auroc)}%)`,svg);
+    const show=(px,py)=>showTip(tip,C,px,py,r.label,[{value:pct(r.auroc)+"%",label:"tell-apart score"},{value:String(r.n_s),label:"successful attempts in this step"},{value:String(r.n_f),label:"failed attempts in this step"}]);
+    p.addEventListener("pointermove",ev=>{const b=svg.getBoundingClientRect(); show(ev.clientX-b.left,ev.clientY-b.top);});
+    p.addEventListener("pointerleave",()=>tip.style.opacity=0); p.addEventListener("focus",()=>show(x(0)+w,yy)); p.addEventListener("blur",()=>tip.style.opacity=0);
+  });
+}
+
+/* ---------- per-attempt critical index (small multiples) ---------- */
+const STEP_NAME={reach:"reach",turn_lever:"turn",pull:"pull",stall:"stuck",open:"open"};
+const STEP_LONG={reach:"reaching",turn_lever:"turning the handle",pull:"pulling",stall:"stuck",open:"door open"};
+function exampleCharts(){
+  const G=document.getElementById("exGrid"); G.replaceChildren();
+  const ex=D.examples, gi=Object.fromEntries(GROUPS.map(g=>[g.key,g])), X1=60;
+  const amax=Math.max(...ex.flatMap(e=>e.pts.filter(p=>p[0]<X1).map(p=>Math.abs(p[1])))), ymax=Math.ceil(amax/0.05)*0.05;
+  const ordered=GROUPS.flatMap(g=>ex.filter(e=>e.group===g.key));   // one row per group, two attempts side by side
+  ordered.forEach(e=>{
+    const g=gi[e.group], box=h("div",undefined,"ex"); G.appendChild(box);
+    const t=h("div",undefined,"ex-title"); const k=h("i",undefined,"key-line"); k.style.borderTopColor=css(g.color);
+    t.appendChild(k); t.appendChild(document.createTextNode(`${g.name} · attempt ${e.shard}-${e.episode}`)); box.appendChild(t);
+    box.appendChild(h("div", e.group==="success"?`door held open at ${e.end_s} s`:`door peaked at ${e.max_door}°`,"ex-sub"));
+    const C=h("div",undefined,"chart"); box.appendChild(C);
+    const pts=e.pts.filter(p=>p[0]<X1);
+    const W=Math.max(260,C.clientWidth||box.clientWidth-20), H=200, m={l:42,r:10,t:44,b:28};
+    const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":`Critical index per decision for ${g.name}, attempt ${e.shard}-${e.episode}`},C);
+    const x=v=>m.l+Math.min(v,X1)/X1*(W-m.l-m.r), y=v=>m.t+(ymax-v)/(2*ymax)*(H-m.t-m.b), dtw=x(D.decision_every_s)-x(0);
+    // step bands (contiguous runs), alternating wash; labels on two staggered rows so neighbours never collide
+    let runs=[], cur=null;
+    pts.forEach(p=>{ if(!cur||cur.step!==p[5]){ cur={step:p[5],t0:p[0],t1:p[0]+D.decision_every_s}; runs.push(cur);} else cur.t1=p[0]+D.decision_every_s; });
+    runs.forEach((r,i)=>{ if(i%2===0) el("rect",{x:x(r.t0),y:m.t-6,width:x(r.t1)-x(r.t0),height:H-m.b-m.t+6,fill:css("--wash")},svg);
+      el("line",{x1:x(r.t0),x2:x(r.t0),y1:i%2?14:28,y2:m.t-6,stroke:css("--axis"),"stroke-width":1},svg);
+      txt("text",{x:x(r.t0)+3,y:i%2?12:26,class:"lbl"},STEP_NAME[r.step]||r.step,svg); });
+    if(e.end_s<X1) txt("text",{x:x(e.end_s)+4,y:y(0)+14},"attempt over",svg);
+    [-ymax,0,ymax].forEach(v=>{ el("line",{x1:m.l,x2:W-m.r,y1:y(v),y2:y(v),stroke:css(v===0?"--axis":"--grid"),"stroke-width":1},svg);
+      txt("text",{x:m.l-6,y:y(v)+4,"text-anchor":"end"},(v>0?"+":"")+v.toFixed(2),svg); });
+    [0,20,40,60].forEach(v=>txt("text",{x:x(v),y:H-m.b+16,"text-anchor":"middle"},v+" s",svg));
+    const iMax=pts.reduce((b,p,i)=>p[1]>pts[b][1]?i:b,0), bw=Math.max(2,Math.min(24,dtw-2));
+    const tip=makeTip(C);
+    pts.forEach((p,i)=>{
+      const cx=x(p[0])+dtw/2, y0=y(0), y1=y(p[1]), top=Math.min(y0,y1), hgt=Math.max(1,Math.abs(y1-y0));
+      el("rect",{x:cx-bw/2,y:top,width:bw,height:hgt,rx:Math.min(1.5,bw/2),fill:css(i===iMax?"--emph":"--deemph")},svg);
+      const hit=el("rect",{x:cx-dtw/2,y:m.t-6,width:dtw,height:H-m.t-m.b+6,fill:"transparent",tabindex:0},svg);
+      const show=(px,py)=>showTip(tip,C,px,py,`At ${p[0]} s · ${STEP_LONG[p[5]]||p[5]}`,[
+        {value:(p[1]>0?"+":"")+p[1].toFixed(3),label:"critical index"},{value:p[2].toFixed(2),label:"warning level"},
+        {value:p[3].toFixed(0)+"°",label:"door"},{value:p[4].toFixed(0)+"°",label:"handle"}]);
+      hit.addEventListener("pointermove",ev=>{const b=svg.getBoundingClientRect(); show(ev.clientX-b.left,ev.clientY-b.top);});
+      hit.addEventListener("pointerleave",()=>tip.style.opacity=0); hit.addEventListener("focus",()=>show(cx,m.t)); hit.addEventListener("blur",()=>tip.style.opacity=0);
+    });
+    // label the tallest upward column beside its top; flip left if it would overflow
+    const pm=pts[iMax], cx=x(pm[0])+dtw/2, lab=`+${pm[1].toFixed(2)} at ${pm[0]} s`, lw=6.6*lab.length;
+    const right=cx+bw/2+4+lw<=W-m.r, ly=Math.max(y(pm[1])+10, m.t+4);
+    txt("text",{x:right?cx+bw/2+4:cx-bw/2-4,y:ly,"text-anchor":right?"start":"end",class:"lbl"},lab,svg);
+  });
+  const T=document.getElementById("exTables"); T.replaceChildren();
+  ordered.forEach((e,j)=>{ const id="exT"+j; T.appendChild(h("h3",`${gi[e.group].name}, attempt ${e.shard}-${e.episode} (seed ${e.seed})`));
+    const tb=document.createElement("table"); tb.id=id; T.appendChild(tb);
+    table(id,["Time","Step","Critical index","Warning level","Door","Handle"],e.pts.map(p=>[p[0]+" s",STEP_LONG[p[5]]||p[5],(p[1]>0?"+":"")+p[1].toFixed(3),p[2].toFixed(2),p[3].toFixed(0)+"°",p[4].toFixed(0)+"°"]),[2,3,4,5]); });
+}
+
+/* ---------- plain horizontal bars (one per setup), optional 95% whisker ---------- */
+// rows: [{label, value, lo, hi, emph, valueLabel, tip:[{value,label}]}]; o: {max, step, fmt, axis, axisNarrow, aria}
+function barChart(id, rows, o){
+  const C=document.getElementById(id); if(!C) return; C.replaceChildren();
+  const W=Math.max(300,C.clientWidth), narrow=W<560, bh=22, gap=narrow?44:30;
+  const m={l:narrow?8:230,r:narrow?60:90,t:narrow?14:8,b:40}, H=m.t+rows.length*(bh+gap)+m.b;
+  const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":o.aria},C);
+  const x=v=>m.l+v/o.max*(W-m.l-m.r), every=narrow?2*o.step:o.step;
+  for(let v=0;v<=o.max+1e-9;v+=o.step){ el("line",{x1:x(v),x2:x(v),y1:m.t,y2:H-m.b,stroke:css(v===0?"--axis":"--grid"),"stroke-width":1},svg);
+    if(Math.abs(v/every-Math.round(v/every))<1e-9) txt("text",{x:x(v),y:H-m.b+16,"text-anchor":"middle"},o.fmt(v),svg); }
+  txt("text",{x:m.l+(W-m.l-m.r)/2,y:H-6,"text-anchor":"middle"},narrow?o.axisNarrow:o.axis,svg);
+  const tip=makeTip(C);
+  rows.forEach((r,i)=>{ const yy=m.t+i*(bh+gap)+gap/2, w=Math.max(0,x(r.value)-x(0)), cy=yy+bh/2;
+    if(narrow) txt("text",{x:m.l,y:yy-8,class:"lbl"},r.label,svg);
+    else txt("text",{x:m.l-12,y:cy+4,"text-anchor":"end",class:"lbl"},r.label,svg);
+    const p=el("path",{d:`M${x(0)},${yy}h${Math.max(0,w-4)}a4,4 0 0 1 4,4v${bh-8}a4,4 0 0 1 -4,4h${-Math.max(0,w-4)}Z`,fill:css(r.emph?"--emph":"--deemph"),tabindex:0},svg);
+    let end=x(r.value);
+    if(r.lo!==undefined){ const lo=x(r.lo), hi=x(r.hi); end=hi;
+      el("line",{x1:lo,x2:hi,y1:cy,y2:cy,stroke:css("--ink2"),"stroke-width":1.5},svg);
+      [lo,hi].forEach(xx=>el("line",{x1:xx,x2:xx,y1:cy-5,y2:cy+5,stroke:css("--ink2"),"stroke-width":1.5},svg)); }
+    txt("text",{x:end+8,y:cy+4,class:"lbl"},r.valueLabel,svg);
+    const show=(px,py)=>showTip(tip,C,px,py,r.label,r.tip);
+    p.addEventListener("pointermove",ev=>{const b=svg.getBoundingClientRect(); show(ev.clientX-b.left,ev.clientY-b.top);});
+    p.addEventListener("pointerleave",()=>tip.style.opacity=0); p.addEventListener("focus",()=>show(x(0)+w,yy)); p.addEventListener("blur",()=>tip.style.opacity=0);
+  });
+}
+const SETUP={baseline:"New plan every 2.5 s (today)",alarm:"Re-plan when the warning is on",random:"Re-plan at random moments",
+  fixed25:"New plan every 1.25 s",skip:"Every 1.25 s, skip when no new risk"};
+const lab=(k,ctx)=>ctx==="t1"&&k==="baseline"?"No change (today)":(SETUP[k]||k);
+function successRows(A, keys, emphKey, ctx){
+  const top=Math.max(...keys.map(k=>A[k].sr_ci[1]));
+  return {max:Math.min(100,Math.ceil(100*top/10)*10+10), rows:keys.map(k=>{const r=A[k]; return {label:lab(k,ctx),value:100*r.sr,lo:100*r.sr_ci[0],hi:100*r.sr_ci[1],
+    emph:k===emphKey,valueLabel:`${pct(r.sr)}%`,tip:[{value:`${r.n_success} of ${r.n}`,label:"attempts opened the door"},
+    {value:`${pct(r.sr_ci[0])}–${pct(r.sr_ci[1])}%`,label:"likely range"}]};})};
+}
+
+/* ---------- segmented outcome bar ---------- */
+function segBar(){
+  const B=document.getElementById("segbar"); B.replaceChildren();
+  const tip=makeTip(B.parentElement); B.setAttribute("aria-label", GROUPS.map(g=>`${g.name}: ${D.groups[g.key]} of ${D.n}`).join("; "));
+  GROUPS.forEach(g=>{ const n=D.groups[g.key], d=h("div"); d.style.flex=String(n); d.style.background=css(g.color); d.tabIndex=0;
+    const share=Math.round(100*n/D.n)+"%"; d.textContent=share;
+    const show=()=>{ const r=d.getBoundingClientRect(), pr=B.parentElement.getBoundingClientRect();
+      showTip(tip,B.parentElement,r.left-pr.left+8,r.bottom-pr.top+6,g.name,[{color:g.color,value:String(n),label:`attempts (${share})`}]); };
+    d.addEventListener("pointerenter",show); d.addEventListener("focus",show);
+    d.addEventListener("pointerleave",()=>tip.style.opacity=0); d.addEventListener("blur",()=>tip.style.opacity=0);
+    B.appendChild(d); });
+  legend("segLegend", GROUPS, "rect");
+}
+
+/* ---------- render ---------- */
+function renderAll(){
+  segBar();
+  table("segTable",["Outcome","Attempts","Share"],GROUPS.map(g=>[g.name,D.groups[g.key],Math.round(100*D.groups[g.key]/D.n)+"%"]),[1,2]);
+
+  legend("doorLegend",GROUPS,"line");
+  const XMAX=60, crop=pts=>pts.filter(p=>p[0]<=XMAX);  // the story is in the first minute
+  lineChart("doorChart",{aria:"Median door angle over time for each outcome group",
+    x0:0,x1:XMAX,y0:0,y1:90,xTicks:[0,10,20,30,40,50,60],yTicks:[0,30,60,90],
+    yFmt:v=>v+"°",xLabel:"time since the attempt started",yLabel:"door opening (median)",
+    series:GROUPS.map(g=>({short:g.short,color:g.color,pts:crop(D.curves.door[g.key])})),
+    tipHead:t=>`At ${t} s`,tipFmt:p=>p[1].toFixed(0)+"°"});
+  const S=D.steps, f=v=>v===null||v===undefined?"-":(+v).toFixed(1);
+  table("stepTable",["Outcome","Attempts","Turned the handle","...at (median)","Door started moving","...at (median)"],
+    GROUPS.map(g=>[g.name,S[g.key].n,`${S[g.key].lever_turned} of ${S[g.key].n}`,f(S[g.key].lever_t)+" s",`${S[g.key].door_moved} of ${S[g.key].n}`,f(S[g.key].door_t)+" s"]),[1]);
+  const kAll=D.curves.door.stalled.map(p=>p[0]);
+  table("doorTable",["Time","Opened: door","Got stuck: door","Never pulled: door"],
+    kAll.filter((t,i)=>i%2===0).map(t=>[t+" s",...GROUPS.map(g=>{const p=D.curves.door[g.key].find(q=>q[0]===t);return p?p[1].toFixed(0)+"°":"-";})]),[1,2,3]);
+
+  legend("warnLegend",GROUPS,"line");
+  lineChart("warnChart",{aria:"Median SAFE warning level over time for each outcome group",
+    x0:0,x1:XMAX,y0:0,y1:1,xTicks:[0,10,20,30,40,50,60],yTicks:[0,.25,.5,.75,1],
+    yFmt:v=>v.toFixed(2),xLabel:"time since the attempt started",yLabel:"warning level (median)",
+    shade:[12.5,20],shadeLabel:"warnings start to split",
+    endLabels:false,  // lines converge at the right edge: legend + tooltip carry identity
+    series:GROUPS.map(g=>({short:g.short,color:g.color,pts:crop(D.curves.warning[g.key])})),
+    tipHead:t=>`At ${t} s`,tipFmt:p=>p[1].toFixed(2)});
+  table("warnTable",["Time","Opened","Got stuck","Never pulled"],
+    D.curves.warning.stalled.filter((p,i)=>i%2===0).map(p=>[p[0]+" s",...GROUPS.map(g=>{const q=D.curves.warning[g.key].find(r=>r[0]===p[0]);return q?q[1].toFixed(2):"-";})]),[1,2,3]);
+
+  const TG=[{key:"never",short:"Never pulled",name:"Never pulled vs opened",color:"--s-never"},{key:"stalled",short:"Got stuck",name:"Got stuck vs opened",color:"--s-stalled"}];
+  legend("tellLegend",TG,"line");
+  lineChart("tellChart",{aria:"Tell-apart score over time",x0:0,x1:D.fair_until,y0:.4,y1:1,
+    xTicks:[0,5,10,15,20,25,30].filter(v=>v<=D.fair_until),yTicks:[.4,.5,.6,.7,.8,.9,1],yFmt:v=>pct(v)+"%",
+    xLabel:"time since the attempt started",yLabel:"tell-apart score",ref:.5,refLabel:"coin flip",
+    shade:[12.5,20],shadeLabel:"warnings start to split",
+    series:TG.map(g=>({short:g.short,color:g.color,pts:D.tell[g.key]})),
+    tipHead:t=>`At ${t} s`,tipFmt:p=>pct(p[1])+"%"});
+  table("tellTable",["Time","Never pulled vs opened","Got stuck vs opened","Door angle alone: got stuck vs opened"],
+    D.tell.never.map((p,i)=>[p[0]+" s",pct(p[1])+"%",pct(D.tell.stalled[i][1])+"%",pct(D.door_tell[i][1])+"%"]),[1,2,3]);
+
+  exampleCharts();
+  phaseChart();
+  if(D.replan){
+    const A=D.replan.arms, P=D.replan.paired, keys=Object.keys(A), sr=successRows(A,keys,"alarm","t1");
+    barChart("replanChart",sr.rows,{max:sr.max,step:10,fmt:v=>v+"%",aria:"Share of attempts that opened the door, with and without re-planning",
+      axis:"attempts that opened the door (whisker: likely range)",axisNarrow:"opened the door"});
+    table("replanTable",["Setup","Opened the door","Likely range","Got stuck","Never pulled","Extra plans per attempt"],
+      keys.map(k=>{const r=A[k]; return [lab(k,"t1"),`${r.n_success} of ${r.n} (${pct(r.sr)}%)`,`${pct(r.sr_ci[0])}–${pct(r.sr_ci[1])}%`,
+        r.groups.stalled,r.groups.never,r.extra_inferences_per_episode.toFixed(0)];}),[1,3,4,5]);
+    table("replanPairTable",["Same cabinet position, both setups","Both opened","Only with re-planning","Only without","Chance it is luck (McNemar p)"],
+      Object.keys(P).map(k=>{const q=P[k]; return [lab(k,"t1"),q.both_success,q.only_arm_success,q.only_baseline_success,q.mcnemar_p.toFixed(2)];}),[1,2,3,4]);
+  }
+  if(D.skip){
+    const A=D.skip.arms, keys=["baseline","fixed25","skip"].filter(k=>A[k]), sr=successRows(A,keys,"skip","t2");
+    barChart("skipChart",sr.rows,{max:sr.max,step:10,fmt:v=>v+"%",aria:"Share of attempts that opened the door for three planning setups",
+      axis:"attempts that opened the door (whisker: likely range)",axisNarrow:"opened the door"});
+    const pmax=Math.ceil(Math.max(...keys.map(k=>A[k].inferences_per_sim_min))/10)*10+10;
+    barChart("skipCostChart",keys.map(k=>({label:lab(k,"t2"),value:A[k].inferences_per_sim_min,emph:k==="skip",
+      valueLabel:`${Math.round(A[k].inferences_per_sim_min)}`,tip:[{value:A[k].inferences_per_sim_min.toFixed(1),label:"plans per minute"}]})),
+      {max:pmax,step:10,fmt:v=>String(v),aria:"Plans made per minute for three planning setups",axis:"plans made per minute (fewer = cheaper)",axisNarrow:"plans per minute"});
+    table("skipTable",["Setup","Opened the door","Likely range","Plans per minute","Time preparing images, per minute","Time making plans, per minute"],
+      keys.map(k=>{const r=A[k]; return [lab(k,"t2"),`${r.n_success} of ${r.n} (${pct(r.sr)}%)`,`${pct(r.sr_ci[0])}–${pct(r.sr_ci[1])}%`,
+        r.inferences_per_sim_min.toFixed(0),r.per_step_gpu_s_per_sim_min.toFixed(1)+" s",r.inference_gpu_s_per_sim_min.toFixed(1)+" s"];}),[1,3,4,5]);
+  }
+  table("phaseTable",["Step","Tell-apart score","Successful attempts","Failed attempts"],D.phases.map(r=>[r.label,pct(r.auroc)+"%",r.n_s,r.n_f]),[1,2,3]);
+
+  const s=D.setup;
+  table("techTable",["Item","Value"],[
+    ["Policy",`pi05, run ${s.run}, checkpoint ${s.checkpoint}`],
+    ["Task",`${s.task} ("${s.prompt}")`],
+    ["Simulator","IsaacLab release/3.0.0 @ 8b67eb208, Isaac Sim 6.1.0.0, headless RTX cameras"],
+    ["Attempts",`${D.n} (7 GPUs x 40), ${s.horizon_s} s horizon at ${s.hz} Hz, cabinet jitter ${s.jitter}`],
+    ["Decisions",`one action chunk per ${s.n_action_steps} control steps (${D.decision_every_s} s), ${s.denoise_steps} flow-matching steps`],
+    ["SAFE input",s.feat],
+    ["SAFE-LSTM (used)",`lr ${s.lstm_lr}, lambda_reg ${s.lstm_reg}; out-of-fold AUROC ${s.lstm_auroc.toFixed(3)} at the shortest attempt's end`],
+    ["SAFE-MLP (not used)",`best out-of-fold AUROC ${s.mlp_auroc.toFixed(3)}; collapsed to near-constant per-step output (always-fail)`],
+    ["Success rate",`${D.n_success}/${D.n} = ${(100*D.sr).toFixed(1)}% (95% Wilson ${(100*D.sr_ci[0]).toFixed(1)}-${(100*D.sr_ci[1]).toFixed(1)}%)`],
+    ...(D.replan?[["Re-plan-on-warning test",`${D.replan.n_common_seeds} seeds per group (30000 block), paired by seed; on a SAFE alarm the chunk is cut to 10 steps (0.5 s) until the next regular decision. Online detector AUROC on these unseen seeds: ${D.replan.online_detection_baseline.auroc_20s.toFixed(2)} at 20 s, ${D.replan.online_detection_baseline.auroc_30s.toFixed(2)} at 30 s. McNemar p ${D.replan.paired.alarm.mcnemar_p.toFixed(2)}`]]:[]),
+    ...(D.skip?[["Skip-a-plan test",`${D.skip.n_common_seeds} seeds per setup (30000 block). "Every 1.25 s" = chunk cut to 25 steps; skipping = run the full 50-step chunk when the critical index at the 2.5 s grid inference is <= 0.01 (skipped ${pct(1-D.skip.arms.skip.triggers_per_grid_inference)}% of windows). McNemar p vs every 1.25 s: ${D.skip.paired.skip.mcnemar_p.toFixed(2)}; every 2.5 s vs every 1.25 s: ${D.skip.paired.baseline.mcnemar_p.toFixed(2)}. Image-prep time estimated from the median step.`]]:[]),
+    ["Pull speed",`median ${D.pull_speed.success.toFixed(2)} vs ${D.pull_speed.stalled.toFixed(2)} deg/s over the first 10 s after the door passes 5 deg (n=${D.pull_speed.n_success} / ${D.pull_speed.n_stalled})`],
+  ]);
+}
+renderAll();
+let rt; addEventListener("resize",()=>{clearTimeout(rt); rt=setTimeout(renderAll,150);});
+})();
+</script>
+</body>
+</html>

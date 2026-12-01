@@ -229,3 +229,6 @@ training/artifacts/logs/*
 evaluation/artifacts/*
 !evaluation/artifacts/.gitkeep
 
+
+failure_analysis/artifacts/*
+!failure_analysis/artifacts/.gitkeep

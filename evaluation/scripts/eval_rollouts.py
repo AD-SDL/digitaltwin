@@ -73,6 +73,9 @@ parser.add_argument("--video-layout", choices=("composite", "separate"), default
                          "separate: one mp4 per camera at native resolution.")
 parser.add_argument("--no-video-labels", action="store_true",
                     help="Skip the per-pane camera captions in composite videos.")
+parser.add_argument("--record-features", action="store_true",
+                    help="Ask the policy server to save its per-inference features at each episode end "
+                         "(server must run with --record-features DIR). For SAFE failure analysis.")
 parser.add_argument("--shutdown-server", action="store_true",
                     help="Tell the policy server to exit when the run finishes.")
 
@@ -175,6 +178,12 @@ class PolicyClient:
         """Clear the action-chunk queue and reseed the policy's noise stream."""
         send_msg(self.sock, {"kind": "reset", "seed": seed})
         recv_msg(self.sock)
+
+    def flush(self, episode: int, seed: int | None) -> dict:
+        """Have the server write this episode's recorded features to disk."""
+        send_msg(self.sock, {"kind": "flush", "episode": episode, "seed": seed})
+        meta, _ = recv_msg(self.sock)
+        return meta
 
     def act(self, packed: dict[str, np.ndarray]) -> tuple[np.ndarray, dict, float]:
         t0 = time.perf_counter()
@@ -290,6 +299,10 @@ def main() -> int:
         grasped = False
         success = False
         success_step = -1
+        # Task progress at each chunk inference (state the policy saw when it
+        # replanned). Aligns per-inference failure scores with task phase.
+        replan_trace = {"step": [], "door_deg": [], "lever_deg": [], "grasped": []}
+        door_seen_deg, lever_seen_deg = 0.0, 0.0
         recorder = (
             VideoRecorder(
                 video_dir / f"episode_{ep:03d}.mp4",
@@ -318,6 +331,16 @@ def main() -> int:
             if timing.get("gpu_ms", -1) >= 0:
                 gpu_ms.append(timing["gpu_ms"])
             (replan_rtt if timing["replan"] else cached_rtt).append(rtt)
+            if timing["replan"]:
+                replan_trace["step"].append(step)
+                replan_trace["door_deg"].append(round(door_seen_deg, 2))
+                replan_trace["lever_deg"].append(round(lever_seen_deg, 2))
+                replan_trace["grasped"].append(grasped)
+                if "on_grid" in timing:  # server runs --record-features / --safe-detector
+                    # Off-grid entries come from reactive replanning (--replan-on);
+                    # the server leaves them unscored, so their safe_* are None.
+                    for key in ("on_grid", "reactive", "safe_score", "safe_critical_index", "safe_alarm"):
+                        replan_trace.setdefault(key, []).append(timing.get(key))
 
             if not args_cli.no_normalize_quat:
                 action_np = _normalize_quats(action_np)
@@ -351,6 +374,7 @@ def main() -> int:
                     lever_first_step[th] = step + 1
             if args_cli.door_trace_every and (step % args_cli.door_trace_every == 0):
                 lever_trace.append(round(lever_now_deg, 2))
+            door_seen_deg, lever_seen_deg = float(np.degrees(door_now)), lever_now_deg
 
             if "subtask_terms" in obs and "grasp_handle" in obs["subtask_terms"]:
                 grasped = grasped or bool(_to_numpy(obs["subtask_terms"]["grasp_handle"]).any())
@@ -366,6 +390,15 @@ def main() -> int:
         steps_taken = step + 1
         n_success += int(success)
         wall_s = time.time() - ep_t0
+
+        features = None
+        if args_cli.record_features:
+            features = client.flush(ep, seed)
+            n_grid = sum(replan_trace.get("on_grid", [])) if "on_grid" in replan_trace else len(replan_trace["step"])
+            if features.get("n_infer") != n_grid:
+                raise RuntimeError(f"server recorded {features.get('n_infer')} inferences, client saw "
+                                   f"{n_grid} grid replans -- is the server running with "
+                                   f"--record-features?")
 
         record = {
             "episode": ep,
@@ -396,6 +429,8 @@ def main() -> int:
             # sub-task at any time cap without re-running.
             "lever_first_step": {str(th): s for th, s in lever_first_step.items()},
             "lever_angle_trace_deg": lever_trace,
+            "replan_trace": replan_trace,
+            "features_file": features.get("path") if features else None,
             "latency": {
                 "rtt_ms": _stats(rtts),
                 "rtt_replan_ms": _stats(replan_rtt),

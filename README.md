@@ -7,7 +7,8 @@ Use this repository as a compact operations guide for:
 4. Collecting teleoperation episodes,
 5. Uploading datasets to Hugging Face (`argonne-rpl`),
 6. Fine-tuning GR00T N1.7,
-7. Evaluating a trained policy with simulated rollouts.
+7. Evaluating a trained policy with simulated rollouts,
+8. Finding where the task is decided with SAFE failure detection.
 
 ## Documentation Index
 
@@ -19,6 +20,7 @@ Use this repository as a compact operations guide for:
 - [5) Upload dataset to Hugging Face (argonne-rpl)](docs/05_upload_dataset_huggingface.md)
 - [6) Train GR00T N1.7 with uploaded dataset](docs/06_train_gr00t_n1.7.md)
 - [7) Evaluate a trained policy with sim rollouts](docs/07_evaluate_policy_rollouts.md)
+- [8) Find where the task is decided with SAFE](docs/08_failure_analysis_safe.md)
 
 ## AI Usage Guide
 

@@ -18,7 +18,14 @@
 # Common overrides (env vars):
 #   CHECKPOINT, NUM_EPISODES, EPISODE_LENGTH_S, OUT_DIR, RUN_NAME,
 #   POLICY_GPU, SIM_GPU, PORT, LEROBOT_DIR, ISAACLAB_DIR,
-#   N_ACTION_STEPS, NUM_INFERENCE_STEPS, VIDEO_EPISODES, SEED
+#   N_ACTION_STEPS, NUM_INFERENCE_STEPS, VIDEO_EPISODES, SEED,
+#   RECORD_FEATURES=1  (save pi05 action-expert features to $OUT_DIR/features/
+#                       for SAFE failure analysis; see docs/08_failure_analysis_safe.md)
+#   SAFE_DETECTOR=<safe_detector.pt>  (score every chunk inference online)
+#   REPLAN_ON=alarm|random|always|index_above
+#                           (with SAFE_DETECTOR: replan every REPLAN_STEPS [10] after a
+#                            SAFE alarm / a coin flip with REPLAN_PROB [0.06] / always /
+#                            a critical index above REPLAN_THRESHOLD [0.01])
 
 set -euo pipefail
 
@@ -91,6 +98,16 @@ server_args=(
 )
 [[ -n "${N_ACTION_STEPS:-}" ]] && server_args+=( --n-action-steps "$N_ACTION_STEPS" )
 [[ -n "${NUM_INFERENCE_STEPS:-}" ]] && server_args+=( --num-inference-steps "$NUM_INFERENCE_STEPS" )
+rollout_args=()
+if [[ "${RECORD_FEATURES:-0}" == "1" ]]; then
+  server_args+=( --record-features "$OUT_DIR/features" )
+  rollout_args+=( --record-features )
+fi
+[[ -n "${SAFE_DETECTOR:-}" ]] && server_args+=( --safe-detector "$SAFE_DETECTOR" )
+if [[ -n "${REPLAN_ON:-}" ]]; then
+  server_args+=( --replan-on "$REPLAN_ON" --replan-steps "${REPLAN_STEPS:-10}" --replan-prob "${REPLAN_PROB:-0.06}"
+                --replan-threshold "${REPLAN_THRESHOLD:-0.01}" )
+fi
 
 echo "[run_eval] starting policy server -> $SERVER_LOG"
 CUDA_VISIBLE_DEVICES="$POLICY_GPU" "$LEROBOT_PY" -I "${server_args[@]}" >"$SERVER_LOG" 2>&1 &
@@ -118,6 +135,7 @@ HEADLESS=1 PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES="$SIM_GPU" \
     --port "$PORT" \
     --video-episodes "$VIDEO_EPISODES" \
     --out-dir "$OUT_DIR" \
+    "${rollout_args[@]}" \
     "$@" 2>&1 | tee "$ROLLOUT_LOG"
 rc=${PIPESTATUS[0]}
 set -e
